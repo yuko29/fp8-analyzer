@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import App from './App';
 
 jest.mock('recharts', () => {
@@ -29,4 +30,26 @@ test('renders the FP8 analyzer with power-of-two histogram labels', () => {
   expect(screen.getByText(/FP8 Values Analyzer/i)).toBeInTheDocument();
   expect(screen.getByText(/Value Range \(2\^n\)/i)).toBeInTheDocument();
   expect(screen.getByText(/2\^-/i)).toBeInTheDocument();
+});
+
+test('renders single-format value distribution as strip charts', () => {
+  render(<App />);
+  expect(screen.getByText('Value Distribution — Linear scale')).toBeInTheDocument();
+  expect(screen.getByText('Value Distribution — Symmetric log scale')).toBeInTheDocument();
+});
+
+test('linear strip chart Min/Max inputs show data bounds and set the visible range', () => {
+  render(<App />);
+  const minInput = screen.getByLabelText('Min:');
+  const maxInput = screen.getByLabelText('Max:');
+  expect(minInput).toHaveValue('-240');
+  expect(maxInput).toHaveValue('240');
+
+  userEvent.clear(minInput);
+  userEvent.type(minInput, '1{enter}');
+  expect(minInput).toHaveValue('1');
+  expect(maxInput).toHaveValue('240');
+
+  fireEvent.click(screen.getByText('Reset Zoom'));
+  expect(minInput).toHaveValue('-240');
 });

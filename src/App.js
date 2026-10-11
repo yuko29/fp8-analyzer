@@ -1,14 +1,17 @@
 import React, { useState, useMemo } from 'react';
-import {LineChart, Line, ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea} from 'recharts';
-import { Settings, ZoomIn, ZoomOut } from 'lucide-react';
+import {LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer} from 'recharts';
+import { Settings } from 'lucide-react';
 import { generateFP8Data } from './fp8/generate';
 import CompareView from './compare/CompareView';
+import StripChart from './compare/StripChart';
 
 const formatPowerOfTwo = (exponent) => {
   const rounded = Math.round(exponent);
   const value = Math.abs(exponent - rounded) < 0.01 ? rounded : Number(exponent).toFixed(1);
   return `2^${value}`;
 };
+
+const SINGLE_COLORS = ['#60a5fa'];
 
 const FP8Analyzer = () => {
 
@@ -18,14 +21,16 @@ const FP8Analyzer = () => {
   const [exponentBias, setExponentBias] = useState(7);
   const [floatFormat, setFloatFormat] = useState('IEEE');
 
-  // Zoom state
-  const [zoomState, setZoomState] = useState({ left: 'dataMin', right: 'dataMax', top: 'dataMax', bottom: 'dataMin' });
-  const [refAreaLeft, setRefAreaLeft] = useState(null);
-  const [refAreaRight, setRefAreaRight] = useState(null);
-
   const fp8Data = useMemo(
     () => generateFP8Data({ exponentBits, mantissaBits, exponentBias, floatFormat }),
     [exponentBits, mantissaBits, exponentBias, floatFormat]
+  );
+  const distributionDatasets = useMemo(
+    () => (fp8Data ? [{
+      config: { name: `E${exponentBits}M${mantissaBits} ${floatFormat}` },
+      data: { distributionData: fp8Data.distributionData },
+    }] : []),
+    [fp8Data, exponentBits, mantissaBits, floatFormat]
   );
   const { stats, distributionData, histogramData } = fp8Data ?? { stats: null, distributionData: [], histogramData: [] };
   const histogramTicks = useMemo(() => {
@@ -40,70 +45,6 @@ const FP8Analyzer = () => {
 
     return Array.from({ length: maxTick - minTick + 1 }, (_, idx) => minTick + idx);
   }, [histogramData]);
-
-  const zoomOut = () => {
-    setZoomState({ left: 'dataMin', right: 'dataMax', top: 'dataMax', bottom: 'dataMin' });
-    setRefAreaLeft(null);
-    setRefAreaRight(null);
-  };
-
-  const handleMouseDown = (e) => {
-    if (e && e.activeLabel !== undefined) {
-      setRefAreaLeft(e.activeLabel);
-      setRefAreaRight(e.activeLabel);
-    }
-  };
-
-  const handleMouseMove = (e) => {
-    if (refAreaLeft !== null && e && e.activeLabel !== undefined) {
-      setRefAreaRight(e.activeLabel);
-    }
-  };
-
-  const handleMouseUp = () => {
-    if (refAreaLeft !== null && refAreaRight !== null && refAreaLeft !== refAreaRight) {
-      let left = Math.min(refAreaLeft, refAreaRight);
-      let right = Math.max(refAreaLeft, refAreaRight);
-
-      // Find Y range more efficiently
-      const minIdx = Math.max(0, left + Math.floor(distributionData.length / 2));
-      const maxIdx = Math.min(distributionData.length - 1, right + Math.floor(distributionData.length / 2));
-      
-      let bottom = Infinity;
-      let top = -Infinity;
-      
-      for (let i = minIdx; i <= maxIdx; i++) {
-        const val = distributionData[i].value;
-        if (val < bottom) bottom = val;
-        if (val > top) top = val;
-      }
-      
-      const padding = (top - bottom) * 0.1;
-      setZoomState({ 
-        left, 
-        right, 
-        bottom: bottom - padding,
-        top: top + padding 
-      });
-    }
-    
-    setRefAreaLeft(null);
-    setRefAreaRight(null);
-  };
-
-  const CustomTooltip = ({ active, payload }) => {
-    if (active && payload && payload.length) {
-      const item = payload[0].payload;
-      return (
-        <div style={{ margin: 0, padding: '10px', backgroundColor: '#1e293b', border: '1px solid #475569', whiteSpace: 'nowrap' }}>
-          <p>FP8 value: {item.value}</p>
-          <p>Binary: {item.binary}</p>
-          <p>Index: {item.index}</p>
-        </div>
-      );
-    }
-    return null;
-  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-900 to-slate-900 text-white p-8">
@@ -292,92 +233,10 @@ const FP8Analyzer = () => {
           </div>
         </div>
 
-        {/* Value Distribution with Zoom */}
-        <div className="bg-white/10 backdrop-blur-lg rounded-xl p-6 mb-6 border border-white/20">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-2xl font-bold">Value Distribution</h2>
-            <button
-              onClick={zoomOut}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-500 hover:bg-blue-600 rounded-lg transition-colors"
-            >
-              <ZoomOut className="w-4 h-4" />
-              Reset Zoom
-            </button>
-          </div>
-          <p className="text-sm text-blue-200 mb-3">
-            <ZoomIn className="w-4 h-4 inline mr-1" />
-            Click and drag to zoom in on a specific range
-          </p>
-          <ResponsiveContainer width="100%" height={400}>
-            <ScatterChart
-              onMouseDown={handleMouseDown}
-              onMouseMove={handleMouseMove}
-              onMouseUp={handleMouseUp}
-              margin={{ top: 5, right: 30, left: 50, bottom: 35 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="#ffffff30" />
-              <XAxis 
-                dataKey="index" 
-                stroke="#fff"
-                label={{ value: 'Value Index', position: 'insideBottom', offset: -20, fill: '#fff' }}
-                domain={[zoomState.left, zoomState.right]}
-                type="number"
-                allowDecimals={false}
-                allowDataOverflow
-                ticks={(() => {
-                  if (distributionData.length === 0) return [];
-                  const left = zoomState.left === 'dataMin' ? Math.min(...distributionData.map(d => d.index)) : zoomState.left;
-                  const right = zoomState.right === 'dataMax' ? Math.max(...distributionData.map(d => d.index)) : zoomState.right;
-                  const range = right - left;
-                  const step = Math.max(1, Math.ceil(range / 10));
-                  const ticks = [];
-                  ticks.push(left);
-                  for (let i = Math.floor(left / step) * step + step; i <= right; i += step) {
-                    ticks.push(i);
-                  }
-                  if (!ticks.includes(0) && 0 >= left && 0 <= right) ticks.push(0);
-                  return ticks.sort((a, b) => a - b);
-                })()}
-              />
-              <YAxis 
-                stroke="#fff"
-                label={{ 
-                  value: 'FP8 Value', 
-                  angle: -90, 
-                  position: 'insideLeft', 
-                  fill: '#fff',
-                  offset: -20,
-                  style: { textAnchor: 'middle' }
-                }}
-                domain={[zoomState.bottom, zoomState.top]}
-                allowDataOverflow
-                width={70}
-                tickFormatter={(value) => {
-                  if (Math.abs(value) < 0.01 || Math.abs(value) > 1000) {
-                    return value.toExponential(1);
-                  }
-                  return value.toFixed(2);
-                }}
-              />
-              <Tooltip content={<CustomTooltip />} />
-              <Scatter 
-                name="FP8 Values" 
-                data={distributionData} 
-                fill="#60a5fa"
-                dataKey="value"
-                isAnimationActive={false}
-              />
-              {refAreaLeft !== null && refAreaRight !== null && (
-                <ReferenceArea
-                  x1={refAreaLeft}
-                  x2={refAreaRight}
-                  strokeOpacity={0.3}
-                  fill="#8884d8"
-                  fillOpacity={0.3}
-                />
-              )}
-            </ScatterChart>
-          </ResponsiveContainer>
+        {/* Value Distribution */}
+        <div className="space-y-6 mb-6">
+          <StripChart datasets={distributionDatasets} scale="linear" colors={SINGLE_COLORS} title="Value Distribution — Linear scale" />
+          <StripChart datasets={distributionDatasets} scale="symlog" colors={SINGLE_COLORS} title="Value Distribution — Symmetric log scale" />
         </div>
 
         {/* Histogram */}

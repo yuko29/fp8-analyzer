@@ -55,19 +55,52 @@ const clampDomain = ([lo, hi], [minLo, maxHi]) => {
   return [nLo, nHi];
 };
 
+// Shows formatReal(value) until focused; Enter commits the parsed draft, Escape/blur discards it.
+const ValueInput = ({ label, value, onCommit, placeholder }) => {
+  const [draft, setDraft] = useState('');
+  const [focused, setFocused] = useState(false);
+  const seededRef = useRef('');
+
+  const commit = () => {
+    // Skip untouched drafts so Enter doesn't snap the view to the rounded display value.
+    if (draft === seededRef.current) return;
+    const v = parseFloat(draft);
+    if (!isNaN(v) && isFinite(v)) onCommit(v);
+  };
+
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <span className="text-blue-200">{label}</span>
+      <input
+        type="text"
+        value={focused ? draft : formatReal(value)}
+        onFocus={() => { seededRef.current = formatReal(value); setFocused(true); setDraft(seededRef.current); }}
+        onBlur={() => setFocused(false)}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') { commit(); e.currentTarget.blur(); }
+          else if (e.key === 'Escape') e.currentTarget.blur();
+        }}
+        placeholder={placeholder}
+        className="bg-white/10 px-2 py-1 rounded text-sm font-mono w-28 border border-white/10 focus:outline-none focus:border-blue-400"
+      />
+    </label>
+  );
+};
+
 const StripChart = ({ datasets, scale, colors, title }) => {
   const isZoomable = scale === 'linear';
   const [zoomDomain, setZoomDomain] = useState(null);
   const [isPanning, setIsPanning] = useState(false);
-  const [centerInput, setCenterInput] = useState('');
-  const [centerFocused, setCenterFocused] = useState(false);
   const [chartWidth, setChartWidth] = useState(0);
   const wrapperRef = useRef(null);
   const panAnchorRef = useRef(null);
 
-  const { allPoints, threshold, defaultDomain, symlogTicks } = useMemo(() => {
+  const { allPoints, threshold, defaultDomain, symlogTicks, dataMin, dataMax } = useMemo(() => {
     let maxAbs = 0;
     let minPositive = Infinity;
+    let dataMin = Infinity;
+    let dataMax = -Infinity;
 
     datasets.forEach((ds) => {
       if (!ds.data?.distributionData) return;
@@ -75,10 +108,13 @@ const StripChart = ({ datasets, scale, colors, title }) => {
         const a = Math.abs(p.value);
         if (a > maxAbs) maxAbs = a;
         if (a > 0 && a < minPositive) minPositive = a;
+        if (p.value < dataMin) dataMin = p.value;
+        if (p.value > dataMax) dataMax = p.value;
       });
     });
 
     const threshold = minPositive === Infinity ? 1 : minPositive;
+    if (dataMin > dataMax) { dataMin = 0; dataMax = 0; } // no points
 
     // Flatten all formats' points into a single array so the chart uses ONE <Scatter>.
     // With multiple <Scatter>s, the Tooltip's payload[0] is always from the first series
@@ -116,7 +152,7 @@ const StripChart = ({ datasets, scale, colors, title }) => {
       defaultDomain = [-maxAbs * 1.05, maxAbs * 1.05];
     }
 
-    return { allPoints, threshold, defaultDomain, symlogTicks };
+    return { allPoints, threshold, defaultDomain, symlogTicks, dataMin, dataMax };
   }, [datasets, scale, colors]);
 
   const xDomain = isZoomable && zoomDomain ? zoomDomain : defaultDomain;
@@ -259,13 +295,20 @@ const StripChart = ({ datasets, scale, colors, title }) => {
     setZoomDomain(next);
   };
 
-  const commitCenter = () => {
-    const v = parseFloat(centerInput);
-    if (!isNaN(v) && isFinite(v)) applyCenter(v);
+  // Min/Max inputs: un-zoomed they show the data bounds (not the padded defaultDomain).
+  const viewLo = zoomDomain ? zoomDomain[0] : dataMin;
+  const viewHi = zoomDomain ? zoomDomain[1] : dataMax;
+
+  const applyRange = (lo, hi) => {
+    if (!isFinite(lo) || !isFinite(hi) || !(hi > lo)) return;
+    // Clamp to data bounds; covering all data means un-zoomed.
+    const nLo = Math.max(lo, dataMin);
+    const nHi = Math.min(hi, dataMax);
+    if (nLo <= dataMin && nHi >= dataMax) setZoomDomain(null);
+    else if (nHi > nLo) setZoomDomain([nLo, nHi]);
   };
 
   const currentCenter = (xDomain[0] + xDomain[1]) / 2;
-  const centerDisplay = centerFocused ? centerInput : formatReal(currentCenter);
 
   const CompareTooltip = ({ active, payload }) => {
     if (active && payload && payload.length) {
@@ -288,23 +331,10 @@ const StripChart = ({ datasets, scale, colors, title }) => {
       <div className="flex justify-between items-center mb-4 gap-3 flex-wrap">
         {title && <h2 className="text-xl font-bold">{title}</h2>}
         {isZoomable && (
-          <div className="flex items-center gap-3">
-            <label className="flex items-center gap-2 text-sm">
-              <span className="text-blue-200">Center:</span>
-              <input
-                type="text"
-                value={centerDisplay}
-                onFocus={() => { setCenterFocused(true); setCenterInput(formatReal(currentCenter)); }}
-                onBlur={() => setCenterFocused(false)}
-                onChange={(e) => setCenterInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { commitCenter(); e.currentTarget.blur(); }
-                  else if (e.key === 'Escape') e.currentTarget.blur();
-                }}
-                placeholder="e.g. 1.5e-3"
-                className="bg-white/10 px-2 py-1 rounded text-sm font-mono w-28 border border-white/10 focus:outline-none focus:border-blue-400"
-              />
-            </label>
+          <div className="flex items-center gap-3 flex-wrap">
+            <ValueInput label="Min:" value={viewLo} onCommit={(v) => applyRange(v, viewHi)} placeholder="e.g. -1.5" />
+            <ValueInput label="Max:" value={viewHi} onCommit={(v) => applyRange(viewLo, v)} placeholder="e.g. 1.5" />
+            <ValueInput label="Center:" value={currentCenter} onCommit={applyCenter} placeholder="e.g. 1.5e-3" />
             <button
               onClick={resetZoom}
               disabled={!zoomDomain}
@@ -318,7 +348,7 @@ const StripChart = ({ datasets, scale, colors, title }) => {
       </div>
       {isZoomable && (
         <p className="text-xs text-blue-200 mb-2">
-          Scroll to zoom · Drag to pan · Use the scrollbar below to navigate
+          Scroll to zoom · Drag to pan · Use the scrollbar below to navigate · Type Min/Max to set range
         </p>
       )}
       <div
