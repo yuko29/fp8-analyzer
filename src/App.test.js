@@ -13,8 +13,8 @@ jest.mock('recharts', () => {
     Line: () => null,
     ScatterChart: passthrough,
     Scatter: () => null,
-    XAxis: ({ label, ticks, tickFormatter }) => (
-      <div>
+    XAxis: ({ label, ticks, tickFormatter, domain }) => (
+      <div data-testid="x-axis" data-ticks={JSON.stringify(ticks)} data-domain={JSON.stringify(domain)}>
         {label?.value}
         {ticks?.[0] !== undefined && tickFormatter ? tickFormatter(ticks[0]) : null}
       </div>
@@ -49,6 +49,31 @@ test('renders single-format value distribution as strip charts', () => {
   render(<App />);
   expect(screen.getByText('Value Distribution — Linear scale')).toBeInTheDocument();
   expect(screen.getByText('Value Distribution — Symmetric log scale')).toBeInTheDocument();
+});
+
+// Chart widths: not measured yet, phone, desktop.
+test.each([0, 278, 1230])('strip chart ticks are symmetric, include 0 and stay in range at %ipx', (width) => {
+  const rect = jest.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width, left: 0 });
+  render(<App />);
+  const panel = within(screen.getByRole('region', { name: 'Format' }));
+  for (const exponent of [2, 3, 4, 5]) {
+    for (const bias of [0, 7, 15, 32]) {
+      fireEvent.change(panel.getByLabelText(/^Exponent bits/), { target: { value: String(exponent) } });
+      fireEvent.change(panel.getByLabelText(/^Bias/), { target: { value: String(bias) } });
+      const axes = screen.getAllByTestId('x-axis');
+      expect(axes).toHaveLength(2);
+      axes.forEach(({ dataset }) => {
+        const [lo, hi] = JSON.parse(dataset.domain);
+        const ticks = JSON.parse(dataset.ticks);
+        expect(ticks.length).toBeGreaterThan(2);
+        expect(Math.min(...ticks)).toBeGreaterThanOrEqual(lo);
+        expect(Math.max(...ticks)).toBeLessThanOrEqual(hi);
+        expect(ticks).toContain(0);
+        expect(ticks.map((t) => 0 - t).reverse()).toEqual(ticks);
+      });
+    }
+  }
+  rect.mockRestore();
 });
 
 test('linear strip chart Min/Max inputs show data bounds and set the visible range', () => {

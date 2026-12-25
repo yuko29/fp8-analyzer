@@ -11,6 +11,7 @@ const PLOT_LEFT_OFFSET = Y_AXIS_WIDTH + PLOT_LEFT_MARGIN;
 const PLOT_RIGHT_OFFSET = 30; // ScatterChart right margin
 const ZOOM_FACTOR = 1.2;
 const MIN_POINT_GAP_PX = 2;
+const MIN_LABEL_GAP_PX = 8;
 
 // Symmetric-log transform: linear near 0 (within threshold), log-scaled outside.
 const symlog = (x, threshold) => {
@@ -47,6 +48,46 @@ const niceLinearTicks = (lo, hi, targetCount = 10) => {
   const ticks = [];
   for (let i = 0; i < count; i++) ticks.push(parseFloat((start + i * step).toFixed(decimals)));
   return ticks;
+};
+
+// Approximate width of a tick label in the chart's 16px font.
+const labelWidth = (text) =>
+  [...text].reduce((width, char) => width + (char === '.' || char === '-' ? 6 : 9.5), 0);
+
+const labelsFit = (labelA, labelB, distancePx) =>
+  distancePx >= (labelWidth(labelA) + labelWidth(labelB)) / 2 + MIN_LABEL_GAP_PX;
+
+// Pick linear ticks that all fit, using wider steps when labels would collide. Dropping single
+// labels instead (recharts' default) leaves uneven, asymmetric gaps.
+const fittingLinearTicks = (lo, hi, plotWidth) => {
+  const pxPerUnit = plotWidth / (hi - lo);
+  const fits = (ticks) => ticks.every((t, i) =>
+    i === 0 || labelsFit(formatReal(ticks[i - 1]), formatReal(t), (t - ticks[i - 1]) * pxPerUnit));
+
+  const candidates = Array.from({ length: 10 }, (_, i) => niceLinearTicks(lo, hi, 10 - i));
+  const ticks = candidates.find(fits) ?? candidates[candidates.length - 1];
+  if (ticks.length >= 3) return ticks;
+
+  // On narrow charts the next round step can overshoot the range and leave a lone 0.
+  // Label just the two ends (and 0) of a finer step instead.
+  const ends = candidates
+    .map((c) => [...new Set([c[0], ...c.filter((t) => t === 0), c[c.length - 1]])])
+    .reverse()
+    .find((c) => c.length > ticks.length && fits(c));
+  return ends ?? ticks;
+};
+
+// Pick every nth decade (counting down from the largest) so that labels fit, leaving room for
+// the 0 label in the middle. Mirrored to both sides, hence the '-' in the measured labels.
+const fittingDecades = (decades, distanceFromZeroPx) => {
+  const label = (v) => (v === 0 ? '0' : `-${formatReal(v)}`);
+  const fits = (inner, outer) =>
+    labelsFit(label(inner), label(outer), distanceFromZeroPx(outer) - distanceFromZeroPx(inner));
+  for (let stride = 1; stride <= decades.length; stride++) {
+    const kept = decades.filter((v, i) => (decades.length - 1 - i) % stride === 0 && fits(0, v));
+    if (kept.every((v, i) => i === 0 || fits(kept[i - 1], v))) return kept;
+  }
+  return [];
 };
 
 const clampDomain = ([lo, hi], [minLo, maxHi]) => {
@@ -108,7 +149,7 @@ const StripChart = ({ datasets, scale, colors, title }) => {
   const wrapperRef = useRef(null);
   const panAnchorRef = useRef(null);
 
-  const { allPoints, threshold, defaultDomain, symlogTicks, dataMin, dataMax } = useMemo(() => {
+  const { allPoints, threshold, defaultDomain, decades, dataMin, dataMax } = useMemo(() => {
     let maxAbs = 0;
     let minPositive = Infinity;
     let dataMin = Infinity;
@@ -147,34 +188,45 @@ const StripChart = ({ datasets, scale, colors, title }) => {
       }));
     });
 
-    let defaultDomain, symlogTicks = null;
+    let defaultDomain;
+    const decades = [];
     if (scale === 'symlog') {
       const maxT = symlog(maxAbs, threshold);
       defaultDomain = [-maxT * 1.05, maxT * 1.05];
       const minLog = Math.floor(Math.log10(threshold));
       const maxLog = Math.ceil(Math.log10(maxAbs));
-      const decades = [];
-      for (let e = minLog; e <= maxLog; e++) decades.push(Math.pow(10, e));
-      symlogTicks = [
-        ...decades.slice().reverse().map((v) => symlog(-v, threshold)),
-        0,
-        ...decades.map((v) => symlog(v, threshold)),
-      ];
+      for (let e = minLog; e <= maxLog; e++) {
+        const decade = Math.pow(10, e);
+        // The decade above maxAbs usually lies past the axis end, and recharts would still draw it there.
+        if (symlog(decade, threshold) <= defaultDomain[1]) decades.push(decade);
+      }
     } else {
       defaultDomain = [-maxAbs * 1.05, maxAbs * 1.05];
     }
 
-    return { allPoints, threshold, defaultDomain, symlogTicks, dataMin, dataMax };
+    return { allPoints, threshold, defaultDomain, decades, dataMin, dataMax };
   }, [datasets, scale, colors]);
 
   const xDomain = isZoomable && zoomDomain ? zoomDomain : defaultDomain;
 
   const xTicks = useMemo(() => {
-    if (scale === 'symlog') return symlogTicks;
-    return niceLinearTicks(xDomain[0], xDomain[1]);
-  }, [scale, symlogTicks, xDomain]);
+    const [lo, hi] = xDomain;
+    const plotWidth = chartWidth - PLOT_LEFT_OFFSET - PLOT_RIGHT_OFFSET;
+    const measured = plotWidth > 0; // the width is unknown until the first layout
 
-  const xTickFormatter = (xp) => formatReal(scale === 'symlog' ? symlogInverse(xp, threshold) : xp);
+    if (scale === 'symlog') {
+      const kept = measured
+        ? fittingDecades(decades, (v) => (symlog(v, threshold) / hi) * (plotWidth / 2))
+        : decades;
+      const positions = kept.map((v) => symlog(v, threshold));
+      return [...positions.map((x) => -x).reverse(), 0, ...positions];
+    }
+    return measured ? fittingLinearTicks(lo, hi, plotWidth) : niceLinearTicks(lo, hi);
+  }, [scale, decades, threshold, xDomain, chartWidth]);
+
+  // Rounding undoes the transform's float error, which would show 0.01 as "1.0e-2".
+  const xTickFormatter = (xp) =>
+    formatReal(scale === 'symlog' ? Number(symlogInverse(xp, threshold).toPrecision(12)) : xp);
   const renderFormatTick = ({ x, y, payload }) => {
     const cfg = datasets[(datasets.length - 1) - payload.value]?.config;
     return cfg ? <FormatTick x={x} y={y} cfg={cfg} /> : null;
@@ -381,6 +433,7 @@ const StripChart = ({ datasets, scale, colors, title }) => {
               domain={xDomain}
               ticks={xTicks}
               tickFormatter={xTickFormatter}
+              interval={0}
               allowDataOverflow
               label={{ value: 'Value', position: 'insideBottom', offset: -10, fill: '#fff' }}
             />
