@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { generateFP8DistributionData } from '../fp8/generate';
-import { ENCODING_NAMES, formatLayout, formatName } from '../fp8/formats';
 import FormatList from './FormatList';
 import StripChart from './StripChart';
 
@@ -32,8 +31,7 @@ const CompareView = () => {
         cache.set(key, { distributionData: generateFP8DistributionData(cfg) });
       }
 
-      const nameLines = [formatLayout(cfg), ENCODING_NAMES[cfg.floatFormat]];
-      return { config: { ...cfg, name: formatName(cfg), nameLines }, data: cache.get(key) };
+      return { config: cfg, data: cache.get(key) };
     });
 
     for (const key of cache.keys()) {

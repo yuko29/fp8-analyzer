@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
 import { ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { ZoomOut } from 'lucide-react';
+import { ENCODING_NAMES, formatLayout, formatName } from '../fp8/formats';
 
 const ROW_HEIGHT = 50;
 const CHART_CHROME = 100;
@@ -92,15 +93,13 @@ const ValueInput = ({ label, value, onCommit, placeholder }) => {
 
 // Two-line Y-axis label: bit layout on top, encoding smaller and dimmer below,
 // vertically centred on the row.
-const TwoLineTick = ({ x, y, lines: [layout, encoding] }) => (
+const FormatTick = ({ x, y, cfg }) => (
   <text x={x} y={y} textAnchor="end">
-    <tspan x={x} dy={-4} fontSize={14} fontWeight={600} fill="#fff">{layout}</tspan>
-    <tspan x={x} dy={18} fontSize={12} fill="#bfdbfe">{encoding}</tspan>
+    <tspan x={x} dy={-4} fontSize={14} fontWeight={600} fill="#fff">{formatLayout(cfg)}</tspan>
+    <tspan x={x} dy={18} fontSize={12} fill="#bfdbfe">{ENCODING_NAMES[cfg.floatFormat]}</tspan>
   </text>
 );
 
-// datasets[].config.name labels each row; an optional config.nameLines ([top, bottom])
-// on every dataset switches the Y axis to two-line labels.
 const StripChart = ({ datasets, scale, colors, title }) => {
   const isZoomable = scale === 'linear';
   const [zoomDomain, setZoomDomain] = useState(null);
@@ -143,7 +142,7 @@ const StripChart = ({ datasets, scale, colors, title }) => {
         y,
         value: p.value,
         binary: p.binary,
-        formatName: ds.config.name,
+        formatName: formatName(ds.config),
         color,
       }));
     });
@@ -176,13 +175,10 @@ const StripChart = ({ datasets, scale, colors, title }) => {
   }, [scale, symlogTicks, xDomain]);
 
   const xTickFormatter = (xp) => formatReal(scale === 'symlog' ? symlogInverse(xp, threshold) : xp);
-  const configAt = (yVal) => datasets[(datasets.length - 1) - yVal]?.config;
-  const yTickFormatter = (yVal) => configAt(yVal)?.name ?? '';
-  const renderTwoLineTick = ({ x, y, payload }) => {
-    const lines = configAt(payload.value)?.nameLines;
-    return lines ? <TwoLineTick x={x} y={y} lines={lines} /> : null;
+  const renderFormatTick = ({ x, y, payload }) => {
+    const cfg = datasets[(datasets.length - 1) - payload.value]?.config;
+    return cfg ? <FormatTick x={x} y={y} cfg={cfg} /> : null;
   };
-  const hasTwoLineNames = datasets.every((ds) => ds.config.nameLines);
 
   const visiblePoints = useMemo(() => {
     if (scale !== 'linear') return allPoints;
@@ -394,8 +390,7 @@ const StripChart = ({ datasets, scale, colors, title }) => {
               stroke="#fff"
               domain={[-0.5, Math.max(0.5, datasets.length - 0.5)]}
               ticks={datasets.map((_, i) => (datasets.length - 1) - i)}
-              tickFormatter={yTickFormatter}
-              tick={hasTwoLineNames ? renderTwoLineTick : true}
+              tick={renderFormatTick}
               width={Y_AXIS_WIDTH}
               interval={0}
             />

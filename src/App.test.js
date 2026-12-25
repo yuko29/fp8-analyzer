@@ -17,12 +17,10 @@ jest.mock('recharts', () => {
         {ticks?.[0] !== undefined && tickFormatter ? tickFormatter(ticks[0]) : null}
       </div>
     ),
-    YAxis: ({ label, ticks, tickFormatter, tick: renderTick }) => (
+    YAxis: ({ label, ticks, tick: renderTick }) => (
       <div>
         {label?.value}
-        {ticks?.map((value) => (typeof renderTick === 'function'
-          ? <svg key={value}>{renderTick({ x: 0, y: 0, payload: { value } })}</svg>
-          : <span key={value}>{tickFormatter(value)}</span>))}
+        {ticks?.map((value) => <svg key={value}>{renderTick({ x: 0, y: 0, payload: { value } })}</svg>)}
       </div>
     ),
     CartesianGrid: () => null,
@@ -70,6 +68,23 @@ const renderComparePanel = () => {
 // Y-axis names are drawn as two lines inside one <text>, one per chart.
 const queryAxisNames = (layout, encodingName) =>
   screen.queryAllByText((_, el) => el.tagName === 'text' && el.textContent === `${layout}${encodingName}`);
+
+test('single format panel drives the name, hint and both charts', () => {
+  render(<App />);
+  const panel = within(screen.getByRole('region', { name: 'Format' }));
+  expect(panel.getByText('±Inf, ±0, NaN, Subnormals')).toBeInTheDocument();
+  expect(panel.getByText('(standard: 7)')).toBeInTheDocument();
+  expect(queryAxisNames('E4M3B7', 'IEEE 754')).toHaveLength(2);
+
+  userEvent.selectOptions(panel.getByLabelText('Encoding'), 'FNUZ');
+  fireEvent.change(panel.getByLabelText(/^Exponent bits/), { target: { value: '5' } });
+  fireEvent.change(panel.getByLabelText(/^Bias/), { target: { value: '16' } });
+
+  expect(panel.getByText('E5M2B16')).toBeInTheDocument();
+  expect(panel.getByText('-0→NaN, +0 only, Subnormals, No Inf')).toBeInTheDocument();
+  expect(panel.getByText('(standard: 15)')).toBeInTheDocument();
+  expect(queryAxisNames('E5M2B16', 'FNUZ')).toHaveLength(2);
+});
 
 test('compare page shows derived, non-editable format names', () => {
   const panel = renderComparePanel();

@@ -3,6 +3,8 @@ import {LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContain
 import { Settings } from 'lucide-react';
 import { generateFP8Data } from './fp8/generate';
 import CompareView from './compare/CompareView';
+import FormatCard from './compare/FormatCard';
+import FormatPanel from './compare/FormatPanel';
 import StripChart from './compare/StripChart';
 
 const formatPowerOfTwo = (exponent) => {
@@ -13,24 +15,21 @@ const formatPowerOfTwo = (exponent) => {
 
 const SINGLE_COLORS = ['#60a5fa'];
 
+const ENCODING_DETAILS = {
+  IEEE: '±Inf, ±0, NaN, Subnormals',
+  FN: 'NaN, ±0, Subnormals, No Inf',
+  FNUZ: '-0→NaN, +0 only, Subnormals, No Inf',
+};
+
 const FP8Analyzer = () => {
 
   const [mode, setMode] = useState('single');
-  const [exponentBits, setExponentBits] = useState(4);
-  const [mantissaBits, setMantissaBits] = useState(3);
-  const [exponentBias, setExponentBias] = useState(7);
-  const [floatFormat, setFloatFormat] = useState('IEEE');
+  const [config, setConfig] = useState({ exponentBits: 4, mantissaBits: 3, exponentBias: 7, floatFormat: 'IEEE' });
 
-  const fp8Data = useMemo(
-    () => generateFP8Data({ exponentBits, mantissaBits, exponentBias, floatFormat }),
-    [exponentBits, mantissaBits, exponentBias, floatFormat]
-  );
+  const fp8Data = useMemo(() => generateFP8Data(config), [config]);
   const distributionDatasets = useMemo(
-    () => (fp8Data ? [{
-      config: { name: `E${exponentBits}M${mantissaBits} ${floatFormat}` },
-      data: { distributionData: fp8Data.distributionData },
-    }] : []),
-    [fp8Data, exponentBits, mantissaBits, floatFormat]
+    () => (fp8Data ? [{ config, data: { distributionData: fp8Data.distributionData } }] : []),
+    [fp8Data, config]
   );
   const { stats, distributionData, histogramData } = fp8Data ?? { stats: null, distributionData: [], histogramData: [] };
   const histogramTicks = useMemo(() => {
@@ -86,109 +85,14 @@ const FP8Analyzer = () => {
         ) : (
           <>
         {/* Controls */}
-        <div className="bg-white/10 backdrop-blur-lg rounded-xl p-6 mb-6 border border-white/20">
-          <div className="mb-6">
-            <label className="block text-sm font-medium mb-3">Floating-Point Format</label>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <button
-                onClick={() => setFloatFormat('IEEE')}
-                className={`px-4 py-3 rounded-lg font-medium transition-all ${
-                  floatFormat === 'IEEE' 
-                    ? 'bg-blue-500 text-white shadow-lg' 
-                    : 'bg-white/5 hover:bg-white/10 text-gray-300'
-                }`}
-              >
-                <div className="font-bold">IEEE 754</div>
-                <div className="text-xs mt-1">±Inf, ±0, NaN, Subnormals</div>
-              </button>
-              <button
-                onClick={() => setFloatFormat('FN')}
-                className={`px-4 py-3 rounded-lg font-medium transition-all ${
-                  floatFormat === 'FN' 
-                    ? 'bg-blue-500 text-white shadow-lg' 
-                    : 'bg-white/5 hover:bg-white/10 text-gray-300'
-                }`}
-              >
-                <div className="font-bold">FN (Finite, No Inf)</div>
-                <div className="text-xs mt-1">NaN, ±0, No Inf, Has Subnormals</div>
-              </button>
-              <button
-                onClick={() => setFloatFormat('FNUZ')}
-                className={`px-4 py-3 rounded-lg font-medium transition-all ${
-                  floatFormat === 'FNUZ' 
-                    ? 'bg-blue-500 text-white shadow-lg' 
-                    : 'bg-white/5 hover:bg-white/10 text-gray-300'
-                }`}
-              >
-                <div className="font-bold">FNUZ</div>
-                <div className="text-xs mt-1">-0→NaN, +0 only, No Inf, Has Subnormals</div>
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div>
-              <label className="block text-sm font-medium mb-2">
-                Exponent Bits: {exponentBits}
-              </label>
-              <input
-                type="range"
-                min="2"
-                max="5"
-                value={exponentBits}
-                onChange={(e) => {
-                  const newExp = parseInt(e.target.value);
-                  setExponentBits(newExp);
-                  setMantissaBits(7 - newExp);
-                }}
-                className="w-full"
-              />
-              <p className="text-xs text-blue-200 mt-1">Range: 2-5 bits</p>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-2">
-                Mantissa Bits: {mantissaBits}
-              </label>
-              <input
-                type="range"
-                min="2"
-                max="5"
-                value={mantissaBits}
-                onChange={(e) => {
-                  const newMant = parseInt(e.target.value);
-                  setMantissaBits(newMant);
-                  setExponentBits(7 - newMant);
-                }}
-                className="w-full"
-              />
-              <p className="text-xs text-blue-200 mt-1">Range: 2-5 bits</p>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-2">
-                Exponent Bias: {exponentBias}
-              </label>
-              <input
-                type="range"
-                min="0"
-                max="63"
-                value={exponentBias}
-                onChange={(e) => setExponentBias(parseInt(e.target.value))}
-                className="w-full"
-              />
-              <p className="text-xs text-blue-200 mt-1">
-                Standard: {Math.pow(2, exponentBits - 1) - 1}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 flex items-center gap-2 text-sm">
-            <div className="px-3 py-1 bg-blue-500/30 rounded">
-              Format: 1 sign + {exponentBits} exp + {mantissaBits} mantissa = {1 + exponentBits + mantissaBits} bits
-            </div>
-          </div>
-        </div>
+        <FormatPanel title="Format" hint={ENCODING_DETAILS[config.floatFormat]} className="mb-6 space-y-2">
+          <FormatCard
+            cfg={config}
+            color={SINGLE_COLORS[0]}
+            onChange={setConfig}
+            biasNote={`(standard: ${Math.pow(2, config.exponentBits - 1) - 1})`}
+          />
+        </FormatPanel>
 
         {/* Statistics */}
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-6">
