@@ -6,12 +6,16 @@ import CompareView from './compare/CompareView';
 import FormatCard from './compare/FormatCard';
 import FormatPanel from './compare/FormatPanel';
 import StripChart from './compare/StripChart';
+import DecodePanel from './single/DecodePanel';
 
 const formatPowerOfTwo = (exponent) => {
   const rounded = Math.round(exponent);
   const value = Math.abs(exponent - rounded) < 0.01 ? rounded : Number(exponent).toFixed(1);
   return `2^${value}`;
 };
+
+// Hidden for now; set to true to bring the histogram back (and unskip its test).
+const SHOW_HISTOGRAM = false;
 
 const SINGLE_COLORS = ['#60a5fa'];
 
@@ -31,7 +35,7 @@ const FP8Analyzer = () => {
     () => (fp8Data ? [{ config, data: { distributionData: fp8Data.distributionData } }] : []),
     [fp8Data, config]
   );
-  const { stats, distributionData, histogramData } = fp8Data ?? { stats: null, distributionData: [], histogramData: [] };
+  const { stats, histogramData } = fp8Data ?? { stats: null, histogramData: [] };
   const histogramTicks = useMemo(() => {
     if (histogramData.length === 0) return [];
 
@@ -144,85 +148,56 @@ const FP8Analyzer = () => {
         </div>
 
         {/* Histogram */}
-        <div className="bg-white/10 backdrop-blur-lg rounded-xl p-6 mb-6 border border-white/20">
-          <h2 className="text-2xl font-bold mb-4">Value Histogram (Log Scale Bins)</h2>
-          <ResponsiveContainer width="100%" height={400}>
-            <LineChart
-              data={histogramData}
-              margin={{ top: 5, right: 30, left: 30, bottom: 60 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="#ffffff30" />
-              <XAxis 
-                dataKey="bin" 
-                stroke="#fff"
-                type="number"
-                domain={['dataMin', 'dataMax']}
-                tickFormatter={formatPowerOfTwo}
-                ticks={histogramTicks}
-                interval={0}
-                tickLine={{ stroke: '#fff' }}
-                axisLine={{ stroke: '#fff' }}
-                label={{ 
-                  value: 'Value Range (2^n)', 
-                  position: 'insideBottom', 
-                  offset: -50, 
-                  fill: '#fff' 
-                }}
-                angle={-45}
-                textAnchor="end"   
-              />
-              <YAxis 
-                stroke="#fff"
-                label={{ 
-                  value: 'Count', 
-                  angle: -90, 
-                  position: 'insideLeft', 
-                  fill: '#fff', 
-                  offset: 0,
-                  style: { textAnchor: 'middle' }
-                }}
-              />
-              <Tooltip 
-                contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #475569' }}
-                labelFormatter={(val) => `Range: ${formatPowerOfTwo(val)}`}
-              />
-              <Line type="monotone" dataKey="count" stroke="#34d399" strokeWidth={2} dot={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Value Table Sample */}
-        <div className="bg-white/10 backdrop-blur-lg rounded-xl p-6 border border-white/20">
-          <h2 className="text-2xl font-bold mb-4">Sample Values (First 20 Finite)</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-white/20">
-                  <th className="px-4 py-2 text-left">Binary</th>
-                  <th className="px-4 py-2 text-left">Type</th>
-                  <th className="px-4 py-2 text-right">Decimal Value</th>
-                  <th className="px-4 py-2 text-right">Scientific</th>
-                </tr>
-              </thead>
-              <tbody>
-                {distributionData.slice(0, 20).map((v, idx) => (
-                  <tr key={idx} className="border-b border-white/10 hover:bg-white/5">
-                    <td className="px-4 py-2 font-mono">{v.binary}</td>
-                    <td className="px-4 py-2">
-                      <span className={`px-2 py-1 rounded text-xs ${
-                        v.type === 'normal' ? 'bg-green-500/30' : 'bg-yellow-500/30'
-                      }`}>
-                        {v.type}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2 text-right font-mono">{v.value.toFixed(6)}</td>
-                    <td className="px-4 py-2 text-right font-mono">{v.value.toExponential(3)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {SHOW_HISTOGRAM && (
+          <div className="bg-white/10 backdrop-blur-lg rounded-xl p-6 mb-6 border border-white/20">
+            <h2 className="text-2xl font-bold mb-4">Value Histogram (Log Scale Bins)</h2>
+            <ResponsiveContainer width="100%" height={400}>
+              <LineChart
+                data={histogramData}
+                margin={{ top: 5, right: 30, left: 30, bottom: 60 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#ffffff30" />
+                <XAxis 
+                  dataKey="bin" 
+                  stroke="#fff"
+                  type="number"
+                  domain={['dataMin', 'dataMax']}
+                  tickFormatter={formatPowerOfTwo}
+                  ticks={histogramTicks}
+                  interval={0}
+                  tickLine={{ stroke: '#fff' }}
+                  axisLine={{ stroke: '#fff' }}
+                  label={{ 
+                    value: 'Value Range (2^n)', 
+                    position: 'insideBottom', 
+                    offset: -50, 
+                    fill: '#fff' 
+                  }}
+                  angle={-45}
+                  textAnchor="end"   
+                />
+                <YAxis 
+                  stroke="#fff"
+                  label={{ 
+                    value: 'Count', 
+                    angle: -90, 
+                    position: 'insideLeft', 
+                    fill: '#fff', 
+                    offset: 0,
+                    style: { textAnchor: 'middle' }
+                  }}
+                />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #475569' }}
+                  labelFormatter={(val) => `Range: ${formatPowerOfTwo(val)}`}
+                />
+                <Line type="monotone" dataKey="count" stroke="#34d399" strokeWidth={2} dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
           </div>
-        </div>
+        )}
+
+        <DecodePanel config={config} />
           </>
         )}
       </div>

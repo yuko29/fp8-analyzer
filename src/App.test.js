@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
+import { decodeFP8 } from './fp8/formats';
 import { generateFP8Data } from './fp8/generate';
 
 jest.mock('recharts', () => {
@@ -31,9 +32,15 @@ jest.mock('recharts', () => {
   };
 });
 
-test('renders the FP8 analyzer with power-of-two histogram labels', () => {
+test('renders the FP8 analyzer without the hidden histogram', () => {
   render(<App />);
   expect(screen.getByText(/FP8 Values Analyzer/i)).toBeInTheDocument();
+  expect(screen.queryByText(/Value Histogram/i)).not.toBeInTheDocument();
+});
+
+// Unskip together with SHOW_HISTOGRAM in App.js.
+test.skip('renders power-of-two histogram labels', () => {
+  render(<App />);
   expect(screen.getByText(/Value Range \(2\^n\)/i)).toBeInTheDocument();
   expect(screen.getByText(/2\^-/i)).toBeInTheDocument();
 });
@@ -128,4 +135,59 @@ test('compare format name follows encoding, exponent and bias in the panel and b
   expectName('E3M4B10', 'FNUZ');
 
   expect(queryAxisNames('E4M3B7', 'IEEE 754')).toHaveLength(0);
+});
+
+test('decodeFP8 agrees with the generated values for every format', () => {
+  for (const floatFormat of ['IEEE', 'FN', 'FNUZ']) {
+    for (let exponentBits = 2; exponentBits <= 5; exponentBits++) {
+      const config = { exponentBits, mantissaBits: 7 - exponentBits, exponentBias: 7, floatFormat };
+      const { distributionData } = generateFP8Data(config);
+      const decoded = distributionData.map(({ binary }) => decodeFP8(parseInt(binary, 2), config));
+      expect(decoded.map(({ value, type }) => ({ value, type })))
+        .toEqual(distributionData.map(({ value, type }) => ({ value, type })));
+    }
+  }
+});
+
+test('decode panel converts an encoding under the current format', () => {
+  render(<App />);
+  const panel = within(screen.getByRole('region', { name: 'FP8 to decimal' }));
+  const binary = panel.getByLabelText('Binary');
+  const hex = panel.getByLabelText('Hex');
+  const result = panel.getByRole('status');
+  const enter = (input, text) => {
+    userEvent.clear(input);
+    userEvent.type(input, text);
+  };
+  expect(result).toHaveTextContent('2Normal= +1 × 2^(8 - 7) × (1 + 0/8)');
+
+  enter(binary, '0 0000 001');
+  expect(hex).toHaveValue('0x01');
+  expect(result).toHaveTextContent('0.001953125Subnormal= +1 × 2^(1 - 7) × 1/8');
+
+  enter(hex, '80');
+  expect(binary).toHaveValue('10000000');
+  expect(result).toHaveTextContent('-0Zero');
+
+  // Same bits, different encoding.
+  const format = within(screen.getByRole('region', { name: 'Format' }));
+  userEvent.selectOptions(format.getByLabelText('Encoding'), 'FNUZ');
+  expect(result).toHaveTextContent('NaN');
+
+  fireEvent.click(panel.getByLabelText('Bit 6'));
+  expect(hex).toHaveValue('0xC0');
+  expect(result).toHaveTextContent('-2Normal');
+
+  // An incomplete encoding shows an error instead of the previous result.
+  enter(binary, '0101');
+  expect(result).toHaveTextContent('Enter 8 bits, e.g. 01000000');
+  fireEvent.blur(binary);
+  expect(binary).toHaveValue('11000000');
+  expect(result).toHaveTextContent('-2Normal');
+
+  // Flipping a bit while an input is half-typed discards the draft.
+  enter(binary, '0101');
+  fireEvent.click(panel.getByLabelText('Bit 7'));
+  expect(binary).toHaveValue('01000000');
+  expect(result).toHaveTextContent('2Normal');
 });

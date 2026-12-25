@@ -70,3 +70,12 @@ export const calculateFP8Value = (sign, exp, mantissa, { exponentBits, mantissaB
 
   return { value, type };
 };
+
+// Split an 8-bit pattern (0-255) into its fields and decode it under the given format.
+export const decodeFP8 = (byte, config) => {
+  const { exponentBits, mantissaBits } = config;
+  const sign = byte >> 7;
+  const exp = (byte >> mantissaBits) & ((1 << exponentBits) - 1);
+  const mantissa = byte & ((1 << mantissaBits) - 1);
+  return { sign, exp, mantissa, ...calculateFP8Value(sign, exp, mantissa, config) };
+};
