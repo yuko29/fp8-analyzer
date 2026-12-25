@@ -1,3 +1,12 @@
+export const ENCODING_NAMES = { IEEE: 'IEEE 754', FN: 'FN', FNUZ: 'FNUZ' };
+
+// Bit layout and bias, e.g. "E4M3B7".
+export const formatLayout = ({ exponentBits, mantissaBits, exponentBias }) =>
+  `E${exponentBits}M${mantissaBits}B${exponentBias}`;
+
+// Display name derived from the settings, e.g. "E4M3B7 IEEE 754".
+export const formatName = (cfg) => `${formatLayout(cfg)} ${ENCODING_NAMES[cfg.floatFormat]}`;
+
 // Compute the decimal value and category ('zero' | 'subnormal' | 'normal' | 'infinity' | 'nan')
 // for an FP8 bit pattern under the given format configuration.
 export const calculateFP8Value = (sign, exp, mantissa, { exponentBits, mantissaBits, exponentBias, floatFormat }) => {

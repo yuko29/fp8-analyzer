@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 
@@ -17,7 +17,14 @@ jest.mock('recharts', () => {
         {ticks?.[0] !== undefined && tickFormatter ? tickFormatter(ticks[0]) : null}
       </div>
     ),
-    YAxis: ({ label }) => <div>{label?.value}</div>,
+    YAxis: ({ label, ticks, tickFormatter, tick: renderTick }) => (
+      <div>
+        {label?.value}
+        {ticks?.map((value) => (typeof renderTick === 'function'
+          ? <svg key={value}>{renderTick({ x: 0, y: 0, payload: { value } })}</svg>
+          : <span key={value}>{tickFormatter(value)}</span>))}
+      </div>
+    ),
     CartesianGrid: () => null,
     Tooltip: () => null,
     ResponsiveContainer: passthrough,
@@ -52,4 +59,47 @@ test('linear strip chart Min/Max inputs show data bounds and set the visible ran
 
   fireEvent.click(screen.getByText('Reset Zoom'));
   expect(minInput).toHaveValue('-240');
+});
+
+const renderComparePanel = () => {
+  render(<App />);
+  fireEvent.click(screen.getByText('Compare'));
+  return within(screen.getByRole('region', { name: 'Formats' }));
+};
+
+// Y-axis names are drawn as two lines inside one <text>, one per chart.
+const queryAxisNames = (layout, encodingName) =>
+  screen.queryAllByText((_, el) => el.tagName === 'text' && el.textContent === `${layout}${encodingName}`);
+
+test('compare page shows derived, non-editable format names', () => {
+  const panel = renderComparePanel();
+  expect(panel.getByText('E4M3B7')).toBeInTheDocument();
+  expect(panel.getByText('E5M2B15')).toBeInTheDocument();
+  panel.getAllByLabelText('Encoding').forEach((menu) => expect(menu).toHaveDisplayValue('IEEE 754'));
+  expect(panel.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(queryAxisNames('E4M3B7', 'IEEE 754')).toHaveLength(2);
+  expect(queryAxisNames('E5M2B15', 'IEEE 754')).toHaveLength(2);
+});
+
+test('compare format name follows encoding, exponent and bias in the panel and both charts', () => {
+  const panel = renderComparePanel();
+  const [encoding] = panel.getAllByLabelText('Encoding');
+  const [exponent] = panel.getAllByLabelText(/^Exponent bits/);
+  const [bias] = panel.getAllByLabelText(/^Bias/);
+  const expectName = (layout, encodingName) => {
+    expect(panel.getByText(layout)).toBeInTheDocument();
+    expect(encoding).toHaveDisplayValue(encodingName);
+    expect(queryAxisNames(layout, encodingName)).toHaveLength(2);
+  };
+
+  userEvent.selectOptions(encoding, 'FNUZ');
+  expectName('E4M3B7', 'FNUZ');
+
+  fireEvent.change(exponent, { target: { value: '3' } });
+  expectName('E3M4B7', 'FNUZ');
+
+  fireEvent.change(bias, { target: { value: '10' } });
+  expectName('E3M4B10', 'FNUZ');
+
+  expect(queryAxisNames('E4M3B7', 'IEEE 754')).toHaveLength(0);
 });

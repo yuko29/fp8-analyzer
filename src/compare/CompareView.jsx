@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { generateFP8DistributionData } from '../fp8/generate';
+import { ENCODING_NAMES, formatLayout, formatName } from '../fp8/formats';
 import FormatList from './FormatList';
 import StripChart from './StripChart';
 
@@ -8,8 +9,8 @@ const COLORS = ['#60a5fa', '#34d399', '#f472b6', '#fbbf24', '#a78bfa', '#fb7185'
 const newId = () => `fmt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 const DEFAULT_CONFIGS = [
-  { id: newId(), name: 'E4M3 IEEE', exponentBits: 4, mantissaBits: 3, exponentBias: 7, floatFormat: 'IEEE' },
-  { id: newId(), name: 'E5M2 IEEE', exponentBits: 5, mantissaBits: 2, exponentBias: 15, floatFormat: 'IEEE' },
+  { id: newId(), exponentBits: 4, mantissaBits: 3, exponentBias: 7, floatFormat: 'IEEE' },
+  { id: newId(), exponentBits: 5, mantissaBits: 2, exponentBias: 15, floatFormat: 'IEEE' },
 ];
 
 const dataKeyFor = ({ exponentBits, mantissaBits, exponentBias, floatFormat }) =>
@@ -31,7 +32,8 @@ const CompareView = () => {
         cache.set(key, { distributionData: generateFP8DistributionData(cfg) });
       }
 
-      return { config: cfg, data: cache.get(key) };
+      const nameLines = [formatLayout(cfg), ENCODING_NAMES[cfg.floatFormat]];
+      return { config: { ...cfg, name: formatName(cfg), nameLines }, data: cache.get(key) };
     });
 
     for (const key of cache.keys()) {
@@ -50,7 +52,6 @@ const CompareView = () => {
       ...prev,
       {
         id: newId(),
-        name: `Format ${prev.length + 1}`,
         exponentBits: 4,
         mantissaBits: 3,
         exponentBias: 7,
@@ -64,7 +65,8 @@ const CompareView = () => {
   };
 
   return (
-    <div className="space-y-6">
+    // Block flow below lg: in a single-column grid the sticky panel would be confined to its own row.
+    <div className="space-y-6 lg:space-y-0 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-6">
       <FormatList
         formatConfigs={formatConfigs}
         onChange={handleChange}
@@ -72,8 +74,10 @@ const CompareView = () => {
         onRemove={handleRemove}
         colors={COLORS}
       />
-      <StripChart datasets={datasets} scale="linear" colors={COLORS} title="Linear scale" />
-      <StripChart datasets={datasets} scale="symlog" colors={COLORS} title="Symmetric log scale" />
+      <div className="space-y-6 min-w-0">
+        <StripChart datasets={datasets} scale="linear" colors={COLORS} title="Linear scale" />
+        <StripChart datasets={datasets} scale="symlog" colors={COLORS} title="Symmetric log scale" />
+      </div>
     </div>
   );
 };

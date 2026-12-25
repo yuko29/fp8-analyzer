@@ -4,7 +4,9 @@ import { ZoomOut } from 'lucide-react';
 
 const ROW_HEIGHT = 50;
 const CHART_CHROME = 100;
-const PLOT_LEFT_OFFSET = 100; // YAxis width (90) + ScatterChart left margin (10)
+const Y_AXIS_WIDTH = 90;
+const PLOT_LEFT_MARGIN = 10; // ScatterChart left margin
+const PLOT_LEFT_OFFSET = Y_AXIS_WIDTH + PLOT_LEFT_MARGIN;
 const PLOT_RIGHT_OFFSET = 30; // ScatterChart right margin
 const ZOOM_FACTOR = 1.2;
 const MIN_POINT_GAP_PX = 2;
@@ -88,6 +90,17 @@ const ValueInput = ({ label, value, onCommit, placeholder }) => {
   );
 };
 
+// Two-line Y-axis label: bit layout on top, encoding smaller and dimmer below,
+// vertically centred on the row.
+const TwoLineTick = ({ x, y, lines: [layout, encoding] }) => (
+  <text x={x} y={y} textAnchor="end">
+    <tspan x={x} dy={-4} fontSize={14} fontWeight={600} fill="#fff">{layout}</tspan>
+    <tspan x={x} dy={18} fontSize={12} fill="#bfdbfe">{encoding}</tspan>
+  </text>
+);
+
+// datasets[].config.name labels each row; an optional config.nameLines ([top, bottom])
+// on every dataset switches the Y axis to two-line labels.
 const StripChart = ({ datasets, scale, colors, title }) => {
   const isZoomable = scale === 'linear';
   const [zoomDomain, setZoomDomain] = useState(null);
@@ -163,7 +176,13 @@ const StripChart = ({ datasets, scale, colors, title }) => {
   }, [scale, symlogTicks, xDomain]);
 
   const xTickFormatter = (xp) => formatReal(scale === 'symlog' ? symlogInverse(xp, threshold) : xp);
-  const yTickFormatter = (yVal) => datasets[(datasets.length - 1) - yVal]?.config?.name ?? '';
+  const configAt = (yVal) => datasets[(datasets.length - 1) - yVal]?.config;
+  const yTickFormatter = (yVal) => configAt(yVal)?.name ?? '';
+  const renderTwoLineTick = ({ x, y, payload }) => {
+    const lines = configAt(payload.value)?.nameLines;
+    return lines ? <TwoLineTick x={x} y={y} lines={lines} /> : null;
+  };
+  const hasTwoLineNames = datasets.every((ds) => ds.config.nameLines);
 
   const visiblePoints = useMemo(() => {
     if (scale !== 'linear') return allPoints;
@@ -357,7 +376,7 @@ const StripChart = ({ datasets, scale, colors, title }) => {
         style={{ cursor: isZoomable ? (isPanning ? 'grabbing' : 'grab') : 'default', userSelect: 'none' }}
       >
         <ResponsiveContainer width="100%" height={chartHeight}>
-          <ScatterChart margin={{ top: 10, right: PLOT_RIGHT_OFFSET, left: 10, bottom: 40 }}>
+          <ScatterChart margin={{ top: 10, right: PLOT_RIGHT_OFFSET, left: PLOT_LEFT_MARGIN, bottom: 40 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#ffffff20" />
             <XAxis
               type="number"
@@ -376,7 +395,8 @@ const StripChart = ({ datasets, scale, colors, title }) => {
               domain={[-0.5, Math.max(0.5, datasets.length - 0.5)]}
               ticks={datasets.map((_, i) => (datasets.length - 1) - i)}
               tickFormatter={yTickFormatter}
-              width={90}
+              tick={hasTwoLineNames ? renderTwoLineTick : true}
+              width={Y_AXIS_WIDTH}
               interval={0}
             />
             <Tooltip content={<CompareTooltip />} cursor={{ strokeDasharray: '3 3' }} isAnimationActive={false} />
