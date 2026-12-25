@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
+import { generateFP8Data } from './fp8/generate';
 
 jest.mock('recharts', () => {
   const React = require('react');
@@ -68,6 +69,16 @@ const renderComparePanel = () => {
 // Y-axis names are drawn as two lines inside one <text>, one per chart.
 const queryAxisNames = (layout, encodingName) =>
   screen.queryAllByText((_, el) => el.tagName === 'text' && el.textContent === `${layout}${encodingName}`);
+
+test.each([
+  ['IEEE', 2],
+  ['FN', 2],
+  ['FNUZ', 1],
+])('%s counts add up to all 256 patterns, with %i zero(s)', (floatFormat, zeros) => {
+  const { stats } = generateFP8Data({ exponentBits: 4, mantissaBits: 3, exponentBias: 7, floatFormat });
+  expect(stats.zero).toBe(zeros);
+  expect(stats.zero + stats.subnormal + stats.normal + stats.infinity + stats.nan).toBe(256);
+});
 
 test('single format panel drives the name, hint and both charts', () => {
   render(<App />);

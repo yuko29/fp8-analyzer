@@ -45,7 +45,8 @@ export const generateFP8Data = (formatConfig) => {
   const maxExponent = (1 << exponentBits) - 1;
   const maxMantissa = (1 << mantissaBits) - 1;
 
-  const counts = { total: 0, zeros: 0, subnormal: 0, normal: 0, infinity: 0, nan: 0 };
+  // Keys other than total match the types returned by calculateFP8Value.
+  const counts = { total: 0, zero: 0, subnormal: 0, normal: 0, infinity: 0, nan: 0 };
   const rawFinite = [];
   let minPositive = Infinity;
   let maxPositive = -Infinity;

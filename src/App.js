@@ -109,7 +109,7 @@ const FP8Analyzer = () => {
             <div className="text-sm text-gray-300">Subnormal</div>
           </div>
           <div className="bg-white/10 backdrop-blur rounded-lg p-4 border border-white/20">
-            <div className="text-2xl font-bold text-purple-300">{stats.zeros}</div>
+            <div className="text-2xl font-bold text-purple-300">{stats.zero}</div>
             <div className="text-sm text-gray-300">Zeros</div>
           </div>
           <div className="bg-white/10 backdrop-blur rounded-lg p-4 border border-white/20">
