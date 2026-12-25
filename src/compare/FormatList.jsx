@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { ENCODING_NAMES, formatLayout } from '../fp8/formats';
 
@@ -7,24 +7,33 @@ const FormatList = ({ formatConfigs, onChange, onAdd, onRemove, colors }) => {
     onChange(idx, { ...formatConfigs[idx], ...updates });
   };
 
+  // A new card is appended at the end of the row, which may be scrolled out of view.
+  const rowRef = useRef(null);
+  const prevCountRef = useRef(formatConfigs.length);
+  useEffect(() => {
+    if (formatConfigs.length > prevCountRef.current && rowRef.current) {
+      rowRef.current.scrollLeft = rowRef.current.scrollWidth;
+    }
+    prevCountRef.current = formatConfigs.length;
+  }, [formatConfigs.length]);
+
   return (
     <section
       aria-label="Formats"
-      className="sticky top-0 z-20 max-h-[45vh] flex flex-col bg-slate-900/95 backdrop-blur-lg rounded-xl p-4 border border-white/20 lg:top-4 lg:self-start lg:max-h-[calc(100vh-2rem)] lg:bg-white/10"
+      className="sticky top-0 z-20 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 bg-white/10 backdrop-blur-2xl rounded-xl p-3 border border-white/20"
     >
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-xl font-bold">Formats</h2>
-        <button
-          onClick={onAdd}
-          className="px-3 py-1.5 bg-blue-500 hover:bg-blue-600 rounded-lg text-sm font-medium"
-        >
-          + Add Format
-        </button>
-      </div>
+      <h2 className="font-bold">Formats</h2>
+      {/* Beside the title on phones; a tile at the end of the card row from sm up. */}
+      <button
+        onClick={onAdd}
+        className="px-3 py-1 rounded-lg text-sm font-medium text-blue-200 bg-white/5 hover:bg-white/10 border border-dashed border-white/30 sm:col-start-2 sm:row-start-2 sm:self-stretch sm:w-20"
+      >
+        + Add Format
+      </button>
 
-      <div className="flex-1 min-h-0 overflow-y-auto space-y-3">
+      <div ref={rowRef} className="col-span-2 sm:col-span-1 sm:row-start-2 flex gap-3 overflow-x-auto scroll-smooth">
         {formatConfigs.map((cfg, idx) => (
-          <div key={cfg.id} className="bg-white/5 rounded-lg p-3 border border-white/10">
+          <div key={cfg.id} className="flex-1 min-w-[17rem] bg-white/5 rounded-lg p-3 border border-white/10">
             {/* The layout text and the encoding menu together read as the full format name. */}
             <div className="flex items-center gap-2 mb-2">
               <div className="w-4 h-4 rounded-full flex-shrink-0" style={{ backgroundColor: colors[idx % colors.length] }} />

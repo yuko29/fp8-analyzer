@@ -65,8 +65,7 @@ const CompareView = () => {
   };
 
   return (
-    // Block flow below lg: in a single-column grid the sticky panel would be confined to its own row.
-    <div className="space-y-6 lg:space-y-0 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-6">
+    <div className="space-y-6">
       <FormatList
         formatConfigs={formatConfigs}
         onChange={handleChange}
@@ -74,10 +73,8 @@ const CompareView = () => {
         onRemove={handleRemove}
         colors={COLORS}
       />
-      <div className="space-y-6 min-w-0">
-        <StripChart datasets={datasets} scale="linear" colors={COLORS} title="Linear scale" />
-        <StripChart datasets={datasets} scale="symlog" colors={COLORS} title="Symmetric log scale" />
-      </div>
+      <StripChart datasets={datasets} scale="linear" colors={COLORS} title="Linear scale" />
+      <StripChart datasets={datasets} scale="symlog" colors={COLORS} title="Symmetric log scale" />
     </div>
   );
 };
